@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Couple Gate — the connection linter</title>
+<meta name="description" content="Given how two systems are wired together, classify the connection: sovereign-coupled (alive) or one of four dead shapes — merged, extractive, starved, frozen. The healthy band is narrow.">
+<style>
+  :root{
+    --bg:#0a0f11; --panel:#111a1d; --panel2:#16232700; --line:#22333a;
+    --ink:#e8f1f2; --dim:#8aa1a8; --accent:#43d9c7; --accent2:#7de3d6;
+    --alive:#43d9c7; --dead:#ff7a6b; --warn:#ffcc4d; --chip:#152227;
+    --mono:ui-monospace,SFMono-Regular,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0}
+  body{background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,Segoe UI,Roboto,sans-serif;padding:0 0 4rem}
+  .wrap{max-width:900px;margin:0 auto;padding:0 1.25rem}
+  header{padding:2.4rem 0 1rem}
+  h1{font-size:1.85rem;letter-spacing:-.01em} h1 .hl{color:var(--accent)}
+  .sub{color:var(--dim);margin-top:.5rem;max-width:48rem}
+  h2{font-size:1.05rem;margin:1.7rem 0 .6rem}
+  .thesis{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:.9rem 1.1rem;margin:1.1rem 0;color:var(--dim)}
+  .thesis strong{color:var(--ink)}
+  .presets{display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0 1rem}
+  .presets button{background:var(--chip);color:var(--dim);border:1px solid var(--line);border-radius:8px;font-size:.82rem;font-weight:600;padding:.42rem .8rem;cursor:pointer}
+  .presets button:hover{filter:brightness(1.25);color:var(--ink)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:1.1rem;align-items:start}
+  @media(max-width:760px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:1.1rem 1.2rem}
+  .ctl{margin:.85rem 0}
+  .ctl:first-child{margin-top:0}
+  .ctl label{display:flex;justify-content:space-between;align-items:baseline;font-size:.9rem;font-weight:600;margin-bottom:.3rem}
+  .ctl .val{font:.85rem var(--mono);color:var(--accent2)}
+  .ctl .hint{font-size:.74rem;color:var(--dim);font-weight:400}
+  input[type=range]{width:100%;accent-color:var(--accent);height:1.4rem}
+  .toggles{display:grid;grid-template-columns:1fr 1fr;gap:.55rem}
+  .toggle{display:flex;align-items:center;gap:.5rem;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:.5rem .6rem;cursor:pointer;font-size:.85rem}
+  .toggle input{accent-color:var(--accent);width:1.05rem;height:1.05rem}
+  .toggle .t-hint{font-size:.72rem;color:var(--dim);display:block}
+  .band{position:relative;height:2.4rem;margin:.4rem 0 .2rem;background:linear-gradient(90deg,#2a2036 0%,#2a2036 61.8%,#12332e 61.8%,#12332e 68.7%,#3a2020 68.7%,#3a2020 100%);border:1px solid var(--line);border-radius:7px;overflow:hidden}
+  .band .mark{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);box-shadow:0 0 6px #000}
+  .band .lab{position:absolute;bottom:2px;font:.62rem var(--mono);color:var(--dim);transform:translateX(-50%)}
+  .band .zn{position:absolute;top:3px;font:.62rem var(--mono);color:var(--dim);opacity:.8}
+  .out{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:1.15rem 1.25rem;margin-top:1.1rem}
+  .verdict{font:800 1.45rem var(--mono);display:flex;align-items:center;gap:.6rem}
+  .dot{width:.7rem;height:.7rem;border-radius:50%}
+  .v-alive{color:var(--alive)} .v-alive .dot{background:var(--alive);box-shadow:0 0 10px var(--alive)}
+  .v-dead{color:var(--dead)} .v-dead .dot{background:var(--dead);box-shadow:0 0 10px var(--dead)}
+  .reason{color:var(--dim);margin-top:.5rem;font-size:.95rem}
+  .classes{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.8rem}
+  .classes span{font:.72rem var(--mono);padding:.2rem .5rem;border-radius:5px;border:1px solid var(--line);color:var(--dim)}
+  .classes span.on{border-color:currentColor}
+  .classes span.on.alive{color:var(--alive)} .classes span.on.dead{color:var(--dead)}
+  code{font:.88em var(--mono);background:var(--chip);padding:.08em .35em;border-radius:4px}
+  .mesh-row{display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0}
+  .mesh-row button{background:var(--chip);color:var(--dim);border:1px solid var(--line);border-radius:8px;font-size:.8rem;font-weight:600;padding:.4rem .75rem;cursor:pointer}
+  .mesh-out{font:.9rem var(--mono);color:var(--dim);margin-top:.5rem}
+  .mesh-out b{color:var(--ink)}
+  footer{margin-top:2.2rem;padding-top:1.1rem;border-top:1px solid var(--line);color:var(--dim);font-size:.85rem}
+  footer a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Couple Gate <span class="hl">·</span> the connection linter</h1>
+  <p class="sub">Given how two systems are wired together, what kind of connection is it? A healthy coupling is a narrow band — too loose and the two are barely connected; too tight and they dissolve into one. This gate classifies a connection as <strong>sovereign-coupled</strong> (alive: both stay themselves and are genuinely joined) or one of four dead shapes: <strong>merged</strong>, <strong>extractive</strong>, <strong>starved</strong>, <strong>frozen</strong>. The middle path past total merge and total isolation, made checkable.</p>
+</header>
+
+<h2>Try a connection</h2>
+<div class="presets">
+  <button id="p-sov">a sovereign couple (alive)</button>
+  <button id="p-mrg">a merge (dissolved into one)</button>
+  <button id="p-ext">an extraction (one drains the other)</button>
+  <button id="p-str">a starved link (too loose)</button>
+  <button id="p-frz">a frozen link (static)</button>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <div class="ctl">
+      <label>coupling strength <span class="val" id="v-share">0.65</span></label>
+      <div class="hint">how much state / sync the two hold in common (0 = separate, 1 = fully entangled)</div>
+      <input type="range" id="share" min="0" max="1" step="0.001" value="0.65">
+      <div class="band" title="the band">
+        <div class="zn" style="left:2%">starved</div>
+        <div class="zn" style="left:63.5%;color:var(--alive)">sovereign</div>
+        <div class="zn" style="left:82%;color:var(--dead)">merged</div>
+        <div class="mark" id="share-mark" style="left:65%"></div>
+        <div class="lab" style="left:61.8%">.618</div>
+        <div class="lab" style="left:68.7%">.687</div>
+      </div>
+    </div>
+    <div class="ctl">
+      <label>value / influence balance <span class="val" id="v-flow">0.00</span></label>
+      <div class="hint">−1 = all flows one way · 0 = mutual · +1 = all the other way</div>
+      <input type="range" id="flow" min="-1" max="1" step="0.001" value="0">
+    </div>
+  </div>
+  <div class="card">
+    <div class="ctl">
+      <label>the four booleans</label>
+      <div class="toggles">
+        <label class="toggle"><input type="checkbox" id="identity" checked> <span>identity kept<span class="t-hint">the two are still distinguishable</span></span></label>
+        <label class="toggle"><input type="checkbox" id="regen" checked> <span>regenerates<span class="t-hint">keeps adapting, not static</span></span></label>
+        <label class="toggle"><input type="checkbox" id="exitA" checked> <span>A can leave<span class="t-hint">A may decouple unilaterally</span></span></label>
+        <label class="toggle"><input type="checkbox" id="exitB" checked> <span>B can leave<span class="t-hint">B may decouple unilaterally</span></span></label>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="out" id="out">
+  <div class="verdict" id="verdict"><span class="dot"></span><span id="vtext">—</span></div>
+  <div class="reason" id="reason"></div>
+  <div class="classes" id="classes"></div>
+</div>
+
+<h2>A whole mesh</h2>
+<div class="thesis">
+  A mesh of connections coheres only when a sovereign fraction of them holds <strong>and not one has merged</strong> — a single fusion is the seed of the shatter, so it collapses the whole. Try a few:
+</div>
+<div class="mesh-row">
+  <button id="m-good">10 sovereign links</button>
+  <button id="m-onemerge">9 sovereign + 1 merged</button>
+  <button id="m-loose">half sovereign, half frozen</button>
+</div>
+<div class="mesh-out" id="mesh-out"></div>
+
+<footer>
+  <p>MIT · <a href="https://github.com/sjgant80-hub/couple-gate">source &amp; mutation gate</a> — the decision is the gated <code>kernel.mjs</code> verbatim (injected, CI-diffed). Pairs with <a href="https://github.com/sjgant80-hub/dream-gate">dream-gate</a> (the gate on how a memory grows) and <a href="https://github.com/sjgant80-hub/didy-wire">didy-wire</a> (the sovereign exchange between agents). Pure client-side.</p>
+</footer>
+</div>
+
+<script type="module">
+// ⟦KERNEL-BEGIN⟧ generated from kernel.mjs by make-page.mjs — do not edit here
+// couple-gate — the gate on a CONNECTION. Given how two systems A and B are wired
+// together, classify the coupling as SOVEREIGN (alive) or one of four dead shapes:
+// MERGED / EXTRACTIVE / STARVED / FROZEN. The offset from dream-gate: dream-gate held a
+// memory to a single threshold; a connection is held to a BAND — a floor and a ceiling.
+//
+// The healthy band is narrow. Too loose and the two are barely connected (starved). Too
+// tight and they dissolve into one (merged, no independence left). Between the floor and
+// the ceiling is the only zone where both stay themselves AND are genuinely coupled: held,
+// not fused; connected, not drained; regenerating, not frozen. It is the middle path past
+// the two failures of connection — total merge and total isolation — as a deterministic check.
+//
+// Pure and total: never throws on garbage; returns { ok: false, why }. Guards one-per-line.
+
+const FLOOR = 0.618;    // below this the coupling is too loose to be real — starved
+const CEIL = 0.687;     // above this the two dissolve into one — merged
+const FLOW_TOL = 0.382; // value balance wider than this one way is a drain — extractive
+
+const isObj = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const isBool = (v) => typeof v === 'boolean';
+
+/**
+ * classifyCouple({ share, identity, exitA, exitB, flow, regen }) — the verdict on one connection.
+ *   share    0..1  how much state / sync A and B hold in common (the coupling strength).
+ *   identity bool  are A and B still distinguishable after coupling?
+ *   exitA    bool  can A unilaterally decouple?
+ *   exitB    bool  can B unilaterally decouple?
+ *   flow    -1..1  value / influence balance: -1 all A to B, +1 all B to A, 0 mutual.
+ *   regen    bool  does the coupled structure keep adapting / regenerating (vs static)?
+ *
+ * Precedence when faults co-occur (most-severe first — a merge cannot also be merely
+ * extracted from, because it is no longer two things):
+ *   MERGED      sovereignty destroyed: identity gone, or strength over the ceiling, or
+ *               neither side can leave (captured by fusion).
+ *   EXTRACTIVE  value runs one way past the tolerance, or only one side can leave
+ *               (asymmetric capture — the trapped side is drained by the free one).
+ *   STARVED     strength below the floor: too loose to be a real coupling.
+ *   FROZEN      coupled and sovereign, but static — nothing regenerates.
+ *   SOVEREIGN_COUPLED  none of the above: strength in the band, identity kept, both can
+ *               leave, flow mutual, regenerating.
+ */
+function classifyCouple(m) {
+  if (!isObj(m)) return { ok: false, why: 'reads { share, identity, exitA, exitB, flow, regen }' };
+  if (!isNum(m.share)) return { ok: false, why: 'share must be a number' };
+  if (m.share < 0 || m.share > 1) return { ok: false, why: 'share must be within zero to one' };
+  if (!isNum(m.flow)) return { ok: false, why: 'flow must be a number' };
+  if (m.flow < -1 || m.flow > 1) return { ok: false, why: 'flow must be within minus one to one' };
+  if (!isBool(m.identity)) return { ok: false, why: 'identity must be a boolean' };
+  if (!isBool(m.exitA)) return { ok: false, why: 'exitA must be a boolean' };
+  if (!isBool(m.exitB)) return { ok: false, why: 'exitB must be a boolean' };
+  if (!isBool(m.regen)) return { ok: false, why: 'regen must be a boolean' };
+
+  const overCeil = m.share > CEIL;
+  const neitherExits = !m.exitA && !m.exitB;
+  const oneExits = m.exitA !== m.exitB;
+  const drains = Math.abs(m.flow) > FLOW_TOL;
+  const belowFloor = m.share < FLOOR;
+
+  let verdict, reason;
+  if (!m.identity || overCeil || neitherExits) {
+    verdict = 'MERGED';
+    if (!m.identity) reason = 'the two are no longer distinguishable — identity dissolved';
+    else if (overCeil) reason = 'coupling strength is over the ceiling — the two fused into one';
+    else reason = 'neither side can leave — captured, held as one';
+  } else if (drains || oneExits) {
+    verdict = 'EXTRACTIVE';
+    if (drains) reason = 'value runs one way past the tolerance — one side drains the other';
+    else reason = 'only one side can leave — the trapped side is captured by the free one';
+  } else if (belowFloor) {
+    verdict = 'STARVED';
+    reason = 'coupling strength is under the floor — too loose to be a real connection';
+  } else if (!m.regen) {
+    verdict = 'FROZEN';
+    reason = 'coupled and sovereign, but nothing regenerates — a static, dead-held connection';
+  } else {
+    verdict = 'SOVEREIGN_COUPLED';
+    reason = 'strength in the band, identity kept, both can leave, flow mutual, regenerating';
+  }
+
+  return {
+    ok: true,
+    verdict,
+    alive: verdict === 'SOVEREIGN_COUPLED',
+    reason,
+    share: m.share, flow: m.flow,
+    floor: FLOOR, ceiling: CEIL, flowTol: FLOW_TOL,
+  };
+}
+
+/**
+ * meshVerdict(couples) — the aggregate over many pairwise connections. A mesh is ALIVE
+ * when a sovereign fraction of at least the floor holds AND not one coupling has MERGED
+ * (a single merge is the seed of the shatter — one fusion collapses the whole). Reports
+ * the counts by class and the fraction, so the weakest connections are named, not hidden.
+ */
+function meshVerdict(couples) {
+  if (!Array.isArray(couples)) return { ok: false, why: 'couples must be an array of connections' };
+  if (couples.length === 0) return { ok: false, why: 'a mesh with no connections proves nothing' };
+  const counts = { SOVEREIGN_COUPLED: 0, MERGED: 0, EXTRACTIVE: 0, STARVED: 0, FROZEN: 0 };
+  for (const c of couples) {
+    const r = classifyCouple(c);
+    if (!r.ok) return { ok: false, why: 'a connection is malformed: ' + r.why };
+    counts[r.verdict] += 1;
+  }
+  const total = couples.length;
+  const sovereignFraction = counts.SOVEREIGN_COUPLED / total;
+  const merges = counts.MERGED;
+  const alive = sovereignFraction >= FLOOR && merges === 0;
+  const reasons = [];
+  if (sovereignFraction < FLOOR) reasons.push('the sovereign fraction is under the floor');
+  if (merges > 0) reasons.push('at least one connection has merged — the seed of the shatter');
+  return {
+    ok: true,
+    alive,
+    verdict: alive ? 'MESH_COHERES' : 'MESH_AT_RISK',
+    counts,
+    total,
+    sovereignFraction,
+    floor: FLOOR,
+    reasons,
+  };
+}
+// ⟦KERNEL-END⟧
+
+const $ = (id) => document.getElementById(id);
+const CLASSES = ['SOVEREIGN_COUPLED', 'MERGED', 'EXTRACTIVE', 'STARVED', 'FROZEN'];
+
+function read() {
+  return {
+    share: parseFloat($('share').value),
+    flow: parseFloat($('flow').value),
+    identity: $('identity').checked,
+    exitA: $('exitA').checked,
+    exitB: $('exitB').checked,
+    regen: $('regen').checked,
+  };
+}
+
+function run() {
+  const m = read();
+  $('v-share').textContent = m.share.toFixed(3);
+  $('v-flow').textContent = (m.flow >= 0 ? '+' : '') + m.flow.toFixed(2);
+  $('share-mark').style.left = (m.share * 100) + '%';
+  const r = classifyCouple(m);
+  if (!r.ok) { $('vtext').textContent = 'invalid — ' + r.why; $('reason').textContent = ''; return; }
+  $('verdict').className = 'verdict ' + (r.alive ? 'v-alive' : 'v-dead');
+  $('vtext').textContent = (r.alive ? '✓ ' : '✗ ') + r.verdict.replace('_', ' ');
+  $('reason').textContent = r.reason;
+  $('classes').innerHTML = CLASSES.map((c) => {
+    const on = c === r.verdict;
+    const kind = c === 'SOVEREIGN_COUPLED' ? 'alive' : 'dead';
+    return '<span class="' + (on ? 'on ' + kind : '') + '">' + c.replace('_', ' ') + '</span>';
+  }).join('');
+}
+
+const PRESETS = {
+  sov: { share: 0.65, flow: 0, identity: true, exitA: true, exitB: true, regen: true },
+  mrg: { share: 0.92, flow: 0, identity: false, exitA: false, exitB: false, regen: true },
+  ext: { share: 0.65, flow: 0.7, identity: true, exitA: true, exitB: false, regen: true },
+  str: { share: 0.30, flow: 0, identity: true, exitA: true, exitB: true, regen: true },
+  frz: { share: 0.65, flow: 0, identity: true, exitA: true, exitB: true, regen: false },
+};
+function load(name) {
+  const p = PRESETS[name];
+  $('share').value = p.share; $('flow').value = p.flow;
+  $('identity').checked = p.identity; $('exitA').checked = p.exitA; $('exitB').checked = p.exitB; $('regen').checked = p.regen;
+  run();
+}
+$('p-sov').addEventListener('click', () => load('sov'));
+$('p-mrg').addEventListener('click', () => load('mrg'));
+$('p-ext').addEventListener('click', () => load('ext'));
+$('p-str').addEventListener('click', () => load('str'));
+$('p-frz').addEventListener('click', () => load('frz'));
+['share', 'flow', 'identity', 'exitA', 'exitB', 'regen'].forEach((id) => {
+  $(id).addEventListener('input', run);
+});
+
+// ── the mesh
+const SOV = { share: 0.65, flow: 0, identity: true, exitA: true, exitB: true, regen: true };
+const MERGED = { ...SOV, identity: false };
+const FROZEN = { ...SOV, regen: false };
+function mesh(couples) {
+  const r = meshVerdict(couples);
+  if (!r.ok) { $('mesh-out').textContent = 'invalid: ' + r.why; return; }
+  const pct = Math.round(r.sovereignFraction * 100);
+  const tag = r.alive ? '<b style="color:var(--alive)">MESH COHERES</b>' : '<b style="color:var(--dead)">MESH AT RISK</b>';
+  const why = r.reasons.length ? ' — ' + r.reasons.join('; ') : '';
+  $('mesh-out').innerHTML = tag + ' · sovereign <b>' + r.counts.SOVEREIGN_COUPLED + '/' + r.total + '</b> (' + pct + '%) · merged ' + r.counts.MERGED + ' · frozen ' + r.counts.FROZEN + why;
+}
+$('m-good').addEventListener('click', () => mesh(Array.from({ length: 10 }, () => SOV)));
+$('m-onemerge').addEventListener('click', () => mesh([...Array.from({ length: 9 }, () => SOV), MERGED]));
+$('m-loose').addEventListener('click', () => mesh([SOV, SOV, SOV, SOV, SOV, FROZEN, FROZEN, FROZEN, FROZEN, FROZEN]));
+
+run();
+mesh(Array.from({ length: 10 }, () => SOV));
+</script>
+</body>
+</html>
